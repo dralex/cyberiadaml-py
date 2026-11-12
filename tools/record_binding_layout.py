@@ -132,7 +132,7 @@ def run(module, path: pathlib.Path, scenarios: Optional[dict] = None) -> dict:
     for name, scenario in (scenarios or SCENARIOS).items():
         try:
             result[name] = scenario(module, path)
-        except Exception as error:  # the binding registers them flat
+        except Exception as error:  # a binding before 1.2.0 registers them flat
             result[name] = 'EXC ' + type(error).__name__
     return result
 

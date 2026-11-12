@@ -46,8 +46,8 @@ program that reads, builds, converts or lays out Cyberiada documents runs on eit
 2. **Geometry.** The numbers are the binding's: `htgeom` ports libhtreegeom with its arithmetic
    in its order (float points where the C library stores floats), so the dumps are equal at the
    printed precision and the saved documents at the precision of the canonical dump.
-3. **Exceptions** form the hierarchy of the C++ library under `CyberiadaML.Exception` (the
-   binding registers them flat): `FileException`, `FormatException` > `XMLException`,
+3. **Exceptions** form the hierarchy of the C++ library under `CyberiadaML.Exception`, as
+   the binding does from 1.2.0 (before it registers them flat): `FileException`, `FormatException` > `XMLException`,
    `CybMLException` > `ActionException`, `MetainfoException`; `ParametersException` >
    `NotFoundException`; `AssertException`, `NotImplementedException`. The message keeps the
    binding's form (`Parameters Exception: <msg>`) and carries the core finding.

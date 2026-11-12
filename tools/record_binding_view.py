@@ -51,7 +51,7 @@ def view(module, path: pathlib.Path) -> dict:
             result[mode] = FILE.sub('', repr(document))
         except module.Exception as error:
             result[mode] = 'EXC ' + type(error).__name__
-        except Exception as error:  # the binding registers them flat
+        except Exception as error:  # a binding before 1.2.0 registers them flat
             result[mode] = 'EXC ' + type(error).__name__
     return result
 
