@@ -1,6 +1,6 @@
 # cyberiadaml-py project changelog
 
-## Version 1.8.0 (unreleased)
+## Version 1.8.0
 
 Added:
 - the choice glyph of libhtreegeom 1.3 in the htgeom port: a choice is a square of
@@ -55,7 +55,7 @@ Fixed:
 - the target point of a comment link to a transition is relative to the transition's source
   node (PNST 1044 9.1.1, libcyberiadaml 1.0.9).
 
-## Version 1.7.0 (unreleased)
+## Version 1.7.0
 
 Added:
 - `cyberiadaml_py.cml`: the interface of the `CyberiadaML` module (libcyberiadamlpp-py) in pure
@@ -66,7 +66,7 @@ Added:
 - the tests of the interface: the libcyberiadamlpp-py scripts of these tiers, the binding's
   dumps of the examples, the writer tests.
 
-## Version 1.6.0 (unreleased)
+## Version 1.6.0
 
 Added:
 - the 1.6 fields of the 1.x types, for the elements of the extension profiles: comment links
@@ -86,7 +86,7 @@ Fixed:
 - the `createdAt` check gives the same result in every Python version (3.10 took a timestamp
   with `Z` for an error).
 
-## Version 1.5.0 (unreleased)
+## Version 1.5.0
 
 Added:
 - `cyberiadaml_py.core`: the standard-compliant core (PNST 1044-2025) - `read()` in the strict
