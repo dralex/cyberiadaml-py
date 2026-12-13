@@ -87,16 +87,22 @@ the typed fields win. The new texts are kept as written (the 1.x ones stay trimm
 The interface of the `CyberiadaML` module of libcyberiadamlpp-py (1.0.9) — its classes, enums,
 exceptions and dump — over the core, for the programs that read or build documents without
 geometry and without the C/C++ libraries (1.7). The tiers, the reading rules, the decisions and
-the class table are in `CML.md`.
+the class table are in `CML.md`. The architecture documents follow the binding (specified):
+`open(..., architecture=True)`, `Architecture`, `ArchElement`, `Port`, `Junction`, `Level`,
+`Connection`, `check_arch()`, `ArchException`.
 
 ## The Core Interface
 
     from cyberiadaml_py import core
 
-* `core.read(data: str | bytes, *, strict: bool = False) -> core.Document` - reads a
-  document. Strict: no dialect repairs, any ERROR finding raises. Permissive: dialect repairs,
-  only fatal findings raise. Raises `core.CGMLError`.
-* `core.write(document: core.Document) -> str` - writes a standard document; raises
+* `core.read(data: str | bytes, *, strict: bool = False, architecture: bool = False) ->
+  core.Document` - reads a document. Strict: no dialect repairs, any ERROR finding raises.
+  Permissive: dialect repairs, only fatal findings raise. Raises `core.CGMLError`. An
+  architecture document (`FORMAT_ARCHITECTURE`, specified) is read only with `architecture`;
+  without it the read raises `CGMLError` naming it (`CGML-ARCH-3.1-2`), so a program reading
+  state machines never takes one for a machine.
+* `core.write(document: core.Document) -> str` - writes a standard document, an architecture
+  in its dialect; raises
   `core.CGMLError` when the result breaks a MUST rule (the writer reads its output back in the
   strict mode).
 * `core.dump(document: core.Document) -> str` - the canonical dump of the validator
@@ -104,7 +110,8 @@ the class table are in `CML.md`.
 
 Constants:
 
-* `FORMAT_STANDARD = "Cyberiada-GraphML-1.0"`, `FORMAT_LAPKI = "Cyberiada-GraphML-Lapki"`;
+* `FORMAT_STANDARD = "Cyberiada-GraphML-1.0"`, `FORMAT_LAPKI = "Cyberiada-GraphML-Lapki"`,
+  `FORMAT_ARCHITECTURE = "Cyberiada-GraphML-Architecture-1.0"` (specified);
 * `ERROR`, `WARNING`, `INFO` - the finding severities.
 
 ### Errors
@@ -148,3 +155,21 @@ comparable. Every element has `id`, `elem` (its source element), `parent`, `line
 
 `children` keeps the document order. `write` takes the structure from the containment, not from
 the `parent` fields, which `read` fills for navigation.
+
+### The architecture model (specified)
+
+The model of the validator specification §9 (cyberiadaml-compat-tests): a document with
+`is_architecture` has no machines and one `architecture`:
+
+* `Architecture` - `id` (the root graph), `children` (`Element` | `Level` | `Junction` |
+  `Comment`, the document order), `connections`, `links`;
+* `Element` - `name` (`dName`, the id of the instance), `records: list[Param]` (the body,
+  `type/` first), `geometry: Rect | None`, `color`, `ports: list[Port]`; `record(name)`;
+* `Port` - `name`, `geometry: Point | None`; `Junction` - `geometry: Point | None`;
+* `Level` - `name`, `records` (`level/`, `time/`), `geometry`, `children`;
+* `Connection` - `source`, `target` (a port or a junction id), `records` (`label/`),
+  `polyline`, `source_point`, `target_point`, `label_geometry`, `color`.
+
+The records keep the document order and the text, the names no library knows included. The
+EXT-ARCH rules (`checks_arch.py`, the `CGML-ARCH-*` requirements) run on an architecture only;
+the findings are those of any document.
