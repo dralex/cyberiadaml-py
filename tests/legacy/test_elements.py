@@ -26,6 +26,7 @@ import re
 
 import pytest
 from cyberiadaml_py import CGMLBuilder, CGMLParser, core
+from cyberiadaml_py.cyberiadaml_parser import CGMLParserException
 from cyberiadaml_py.types.cgml_scheme import CGMLDataNode, CGMLPointNode
 from cyberiadaml_py.types.common import Point, Rectangle
 
@@ -34,7 +35,12 @@ STANDARD = EXAMPLES / 'standard'
 LAPKI = EXAMPLES / 'lapki'
 FIXTURES = json.loads((STANDARD / 'manifest.json')
                       .read_text(encoding='utf-8'))['fixtures']
-POSITIVE = sorted(n for n, e in FIXTURES.items() if 'reject' not in e)
+# the 1.x interface reads state machines: an architecture is refused
+ARCH_DIR = 'arch/'
+POSITIVE = sorted(n for n, e in FIXTURES.items()
+                  if 'reject' not in e and not n.startswith(ARCH_DIR))
+ARCHITECTURES = sorted(n for n, e in FIXTURES.items()
+                       if 'reject' not in e and n.startswith(ARCH_DIR))
 CORPUS = json.loads((LAPKI / 'manifest.json')
                     .read_text(encoding='utf-8'))['documents']
 VALID = sorted(n for n, e in CORPUS.items() if e['status'] == 'valid')
@@ -68,6 +74,14 @@ def test_positive_round_trip(name):
         encoding='utf-8')
     assert _bodies(_round_trip(STANDARD / (name + '.graphml'))) == \
         _bodies(expected)
+
+
+@pytest.mark.parametrize('name', ARCHITECTURES)
+def test_architecture_refused(name):
+    """Check the 1.x parser refuses an architecture document."""
+    with pytest.raises(CGMLParserException):
+        CGMLParser().parse_cgml(
+            (STANDARD / (name + '.graphml')).read_text(encoding='utf-8'))
 
 
 @pytest.mark.parametrize('name', VALID)

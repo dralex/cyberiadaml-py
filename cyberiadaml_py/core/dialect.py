@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 
 from . import meta
 from .findings import WARNING
+from .model import ARCH_FORMAT
 from .rules import declare
 
 LAPKI = 'lapki'
@@ -459,6 +460,9 @@ def apply(ctx, dialect=LAPKI):
     root = ctx.parsed.root
     if root.tag != 'graphml':
         return result
+    if any(c.tag == 'data' and c.get('key') == 'gFormat' and
+           (c.text or '').strip() == ARCH_FORMAT for c in root):
+        return result       # a state machine dialect: no architecture repairs
     before = len(ctx.report.findings)
     _format(ctx, root)
     _private_keys(ctx, root)

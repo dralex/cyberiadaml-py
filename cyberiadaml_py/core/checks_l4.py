@@ -74,7 +74,7 @@ def _levels(document):
 @rule('top-level-graphs', 'CGML-5.6-2', 4, ERROR,
       'the document contains at least one state machine graph')
 def _top_level_graphs(ctx):
-    if not ctx.model.machines:
+    if not ctx.model.machines and not ctx.model.architectures:
         ctx.emit('top-level-graphs',
                  'the document contains no top-level graphs',
                  elem=ctx.model.root)
@@ -466,9 +466,10 @@ def _aspect(target, pivot):
 @rule('chunk-substring', 'CGML-6.7-3', 4, ERROR,
       'dChunk is a substring of the commented aspect of the subject')
 def _chunk_substring(ctx):
-    nodes = {n.id: n for n in model_mod.iter_nodes(ctx.model)}
-    for machine in ctx.model.machines:
-        edges = {t.id: t for t in machine.transitions}
+    nodes = {n.id: n for n in model_mod.iter_any_nodes(ctx.model)}
+    for machine in model_mod.iter_link_owners(ctx.model):
+        edges = {t.id: t for t in getattr(machine, 'transitions',
+                                          getattr(machine, 'connections', []))}
         for link in machine.links:
             pivot = (link.pivot or '').strip()
             chunk = link.chunk or ''

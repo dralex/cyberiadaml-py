@@ -33,10 +33,24 @@ MANIFEST = json.loads((EXAMPLES / 'manifest.json')
                       .read_text(encoding='utf-8'))['fixtures']
 POSITIVE = sorted(n for n, e in MANIFEST.items() if 'reject' not in e)
 NEGATIVE = sorted(n for n, e in MANIFEST.items() if 'reject' in e)
+# the architecture documents (the suite's arch/ examples) are read with
+# the architecture option
+ARCH_DIR = 'arch/'
+ARCHITECTURES = sorted(n for n in POSITIVE if n.startswith(ARCH_DIR))
 
 
 def _data(name):
     return (EXAMPLES / (name + '.graphml')).read_bytes()
+
+
+def _read(data, name, strict):
+    return core.read(data, strict=strict,
+                     architecture=name.startswith(ARCH_DIR))
+
+
+def _label(name):
+    return core.FORMAT_ARCHITECTURE if name in ARCHITECTURES \
+        else core.FORMAT_STANDARD
 
 
 def _cited(findings):
@@ -51,17 +65,17 @@ def _cited(findings):
 @pytest.mark.parametrize('name', POSITIVE)
 def test_positive_strict_read(name):
     """Check a positive example reads strictly to its canonical dump."""
-    document = core.read(_data(name), strict=True)
+    document = _read(_data(name), name, True)
     expected = (EXAMPLES / (name + '.expected.txt')).read_text(
         encoding='utf-8')
     assert core.dump(document) == expected
-    assert document.label == core.FORMAT_STANDARD
+    assert document.label == _label(name)
 
 
 @pytest.mark.parametrize('name', POSITIVE)
 def test_positive_permissive_read(name):
     """Check the permissive read of a positive example: no repair."""
-    document = core.read(_data(name))
+    document = _read(_data(name), name, False)
     assert [f for f in document.findings if f.layer == 0] == []
     assert not [f for f in document.findings if f.severity == core.ERROR]
 
@@ -70,7 +84,7 @@ def test_positive_permissive_read(name):
 def test_negative_strict_read_rejects(name):
     """Check a negative example is rejected with its requirement."""
     with pytest.raises(core.CGMLError) as error:
-        core.read(_data(name), strict=True)
+        _read(_data(name), name, True)
     assert MANIFEST[name]['reject'] in _cited(error.value.findings)
 
 
@@ -78,7 +92,7 @@ def test_negative_strict_read_rejects(name):
 def test_negative_permissive_read_reports(name):
     """Check a permissive read reports, rejects or repairs the fault."""
     try:
-        findings = core.read(_data(name)).findings
+        findings = _read(_data(name), name, False).findings
     except core.CGMLError as error:
         findings = error.findings
     repaired = [f for f in findings if f.layer == 0]
@@ -88,8 +102,16 @@ def test_negative_permissive_read_reports(name):
 @pytest.mark.parametrize('name', POSITIVE)
 def test_positive_round_trip(name):
     """Check write and a strict re-read give the same canonical dump."""
-    document = core.read(_data(name), strict=True)
-    again = core.read(core.write(document), strict=True)
+    document = _read(_data(name), name, True)
+    again = _read(core.write(document), name, True)
     expected = (EXAMPLES / (name + '.expected.txt')).read_text(
         encoding='utf-8')
     assert core.dump(again) == expected
+
+
+@pytest.mark.parametrize('name', ARCHITECTURES)
+def test_architecture_needs_the_option(name):
+    """Check an architecture is refused without the option (ARCH-3.1-2)."""
+    with pytest.raises(core.CGMLError) as error:
+        core.read(_data(name), strict=True)
+    assert 'CGML-ARCH-3.1-2' in _cited(error.value.findings)

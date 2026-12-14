@@ -26,18 +26,21 @@ from .dialect import FORMAT_VALUE as FORMAT_STANDARD
 from .dump import render as _render
 from .findings import ERROR, INFO, WARNING, Finding
 from .meta import Param
-from .model import (Comment, CommentLink, Document, Extension, KeyDecl,
-                    Node, Point, Rect, Region, State, StateMachine,
-                    SubmachineState, Transition, Vertex)
+from .model import ARCH_FORMAT as FORMAT_ARCHITECTURE
+from .model import (Architecture, Comment, CommentLink, Connection, Document,
+                    Element, Extension, Junction, KeyDecl, Level, Node, Point,
+                    Port, Rect, Region, State, StateMachine, SubmachineState,
+                    Transition, Vertex)
 from .reader import CGMLError, read
 from .writer import write
 
 __all__ = [
     'read', 'write', 'dump', 'CGMLError', 'FORMAT_STANDARD', 'FORMAT_LAPKI',
-    'ERROR', 'WARNING', 'INFO', 'Finding', 'Block', 'Param', 'Comment',
-    'CommentLink', 'Document', 'Extension', 'KeyDecl', 'Node', 'Point',
-    'Rect', 'Region', 'State', 'StateMachine', 'SubmachineState',
-    'Transition', 'Vertex',
+    'FORMAT_ARCHITECTURE', 'ERROR', 'WARNING', 'INFO', 'Finding', 'Block',
+    'Param', 'Architecture', 'Comment', 'CommentLink', 'Connection',
+    'Document', 'Element', 'Extension', 'Junction', 'KeyDecl', 'Level',
+    'Node', 'Point', 'Port', 'Rect', 'Region', 'State', 'StateMachine',
+    'SubmachineState', 'Transition', 'Vertex',
 ]
 
 

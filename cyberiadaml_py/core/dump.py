@@ -20,8 +20,8 @@
 #
 # -----------------------------------------------------------------------------
 """The canonical dump writer."""
-from .model import (META_NAME, Comment, Point, Rect, State,
-                    SubmachineState, Vertex)
+from .model import (META_NAME, Comment, Element, Junction, Level, Point,
+                    Port, Rect, State, SubmachineState, Vertex)
 
 HEADER = 'cgml-canonical-dump 1'
 INDENT = '  '
@@ -183,6 +183,64 @@ def _put_transition(out, depth, transition):
         out.put(depth + 1, 'color: %s' % _quote(transition.color))
 
 
+def _put_records(out, depth, records):
+    for rec in records:
+        out.put(depth, 'record %s: %s' % (_quote(rec.name), _quote(rec.value)))
+
+
+def _put_arch_children(out, depth, document, children):
+    """Put the levels in their order (CGML-ARCH-9-3), then the rest by id."""
+    for child in children:
+        if isinstance(child, Level):
+            _put_arch_node(out, depth, document, child)
+    for child in _sorted(c for c in children if not isinstance(c, Level)):
+        _put_arch_node(out, depth, document, child)
+
+
+def _put_arch_node(out, depth, document, node):
+    quoted = _quote(node.id or '')
+    if isinstance(node, (Port, Junction)):
+        out.put(depth, '%s %s:' % (node.kind.strip(), quoted))
+        _put_common(out, depth + 1, node)
+        _put_trailer(out, depth + 1, node)
+    elif isinstance(node, Element):
+        level = isinstance(node, Level)
+        out.put(depth, '%s %s:' % ('level' if level else 'element', quoted))
+        _put_common(out, depth + 1, node)
+        _put_records(out, depth + 1, node.records)
+        _put_trailer(out, depth + 1, node)
+        if level:
+            _put_arch_children(out, depth + 1, document, node.children)
+        else:
+            for port in _sorted(node.ports):
+                _put_arch_node(out, depth + 1, document, port)
+    else:
+        _put_node(out, depth, document, node)
+
+
+def _put_connection(out, depth, connection):
+    out.put(depth, 'connection %s: %s -> %s' %
+            (_quote(connection.id or ''), _quote(connection.source or ''),
+             _quote(connection.target or '')))
+    _put_records(out, depth + 1, connection.records)
+    _put_edge_geometry(out, depth + 1, connection)
+
+
+def _put_edge_geometry(out, depth, edge):
+    if edge.polyline:
+        out.put(depth, 'polyline: %s' %
+                ' '.join(_geometry_text(p) for p in edge.polyline))
+    if edge.source_point is not None:
+        out.put(depth, 'source-point: %s' % _geometry_text(edge.source_point))
+    if edge.target_point is not None:
+        out.put(depth, 'target-point: %s' % _geometry_text(edge.target_point))
+    if getattr(edge, 'label_geometry', None) is not None:
+        out.put(depth, 'label-geometry: %s' %
+                _geometry_text(edge.label_geometry))
+    if getattr(edge, 'color', None):
+        out.put(depth, 'color: %s' % _quote(edge.color))
+
+
 def _put_link(out, depth, link):
     line = 'comment-link %s: %s -> %s pivot %s' % (
         _quote(link.id or ''), _quote(link.source or ''),
@@ -206,13 +264,21 @@ def render(document):
     out = _Writer()
     out.put(0, 'format: %s' % _quote(document.format or ''))
     out.put(0, 'geometry-mode: %s' % document.geometry_mode)
-    out.put(0, 'transition-order: %s' % document.transition_order())
-    out.put(0, 'event-propagation: %s' % document.event_propagation())
+    if not document.is_architecture:
+        out.put(0, 'transition-order: %s' % document.transition_order())
+        out.put(0, 'event-propagation: %s' % document.event_propagation())
     if document.meta_params:
         out.put(0, 'meta:')
         for par in sorted(document.meta_params,
                           key=lambda p: (p.name != 'standardVersion', p.name)):
             out.put(1, 'param %s: %s' % (_quote(par.name), _quote(par.value)))
+    for arch in document.architectures:
+        out.put(0, 'architecture:')
+        _put_arch_children(out, 1, document, arch.children)
+        for connection in _sorted_edges(arch.connections):
+            _put_connection(out, 1, connection)
+        for link in _sorted_edges(arch.links):
+            _put_link(out, 1, link)
     for machine in _sorted(document.machines):
         out.put(0, 'state-machine %s:' % _quote(machine.id or ''))
         _put_common(out, 1, machine)

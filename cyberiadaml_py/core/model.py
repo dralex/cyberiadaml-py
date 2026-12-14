@@ -20,7 +20,7 @@
 #
 # -----------------------------------------------------------------------------
 """The document model built from an L2-clean element tree."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Optional
 
 from . import actions, meta
@@ -28,6 +28,10 @@ from . import actions, meta
 META_NAME = 'CGML_META'
 COMPONENT_NAME = 'CGML_COMPONENT'
 FA_TYPE = 'fa'                       # the type parameter of an FA document
+ARCH_FORMAT = 'Cyberiada-GraphML-Architecture-1.0'   # EXT-ARCH
+PORT = 'port'
+JUNCTION = 'junction'
+LEVEL_RECORD = 'level'
 
 GEOMETRY_MODES = ('none', 'short', 'full')
 
@@ -187,6 +191,64 @@ class CommentLink:
 
 
 @dataclass
+class Element(Node):
+    """An element of an architecture: dName is its id, the body its records."""
+
+    data: Optional[str] = None
+    records: list = field(default_factory=list)   # meta.Param, document order
+    record_errors: list = field(default_factory=list)
+    graphs: list = field(default_factory=list)    # the nested graph elements
+    ports: list = field(default_factory=list)     # the nested graph nodes
+
+    def record(self, name):
+        """Return the value of the first record of the name, or None."""
+        for rec in self.records:
+            if rec.name == name:
+                return rec.value
+        return None
+
+
+@dataclass
+class Level(Element):
+    """A level of an architecture: an element-like node with level/ first."""
+
+    children: list = field(default_factory=list)
+
+
+@dataclass
+class Port(Vertex):
+    """A port on the border of an element."""
+
+
+@dataclass
+class Junction(Vertex):
+    """A junction of the connections."""
+
+
+@dataclass
+class Connection(Transition):
+    """A connection of two ports or junctions; the records are label/."""
+
+    records: list = field(default_factory=list)
+    record_errors: list = field(default_factory=list)
+
+
+@dataclass
+class Architecture:
+    """The root graph of an architecture document."""
+
+    id: Optional[str]
+    elem: object
+    name: Optional[str] = None       # must stay None (CGML-ARCH-3.2-1)
+    geometry: object = None
+    children: list = field(default_factory=list)
+    connections: list = field(default_factory=list)
+    links: list = field(default_factory=list)
+    line: Optional[int] = None
+    extensions: list = field(default_factory=list)
+
+
+@dataclass
 class StateMachine:
     """A top-level state machine graph."""
 
@@ -219,6 +281,8 @@ class Document:
     meta_errors: list = field(default_factory=list)
     geometry_mode: str = 'none'
     is_fa: bool = False              # the metadata parameter type is fa
+    is_architecture: bool = False    # gFormat is ARCH_FORMAT
+    architectures: list = field(default_factory=list)   # the root graphs
     # the reader's additions: the format label, the findings and the
     # top-level graphs the dialect pass took out (D-9)
     label: str = 'Cyberiada-GraphML-1.0'
@@ -226,6 +290,11 @@ class Document:
     extension_graphs: list = field(default_factory=list)
     # an id the dialect pass gave (D-7f, D-7a) -> the id as written
     original_ids: dict = field(default_factory=dict)
+
+    @property
+    def architecture(self):
+        """Return the root graph of an architecture, or None."""
+        return self.architectures[0] if self.architectures else None
 
     @property
     def meta_id(self):
@@ -292,6 +361,29 @@ def iter_nodes(document):
     """All node model objects of the document, region children included."""
     for machine in document.machines:
         yield from iter_machine_nodes(machine)
+
+
+def iter_arch_nodes(container):
+    """All node model objects of an architecture or a level, ports included."""
+    for child in container.children:
+        yield child
+        if isinstance(child, Level):
+            yield from iter_arch_nodes(child)
+        elif isinstance(child, Element):
+            yield from child.ports
+
+
+def iter_any_nodes(document):
+    """Yield the nodes of the state machines and of the architectures."""
+    yield from iter_nodes(document)
+    for arch in document.architectures:
+        yield from iter_arch_nodes(arch)
+
+
+def iter_link_owners(document):
+    """Yield the link containers: the machines and the architectures."""
+    yield from document.machines
+    yield from document.architectures
 
 
 def iter_regions(document):
@@ -418,6 +510,56 @@ def _build_edge(edge):
                       color=data_value(edge, 'dColor'), **common)
 
 
+def _build_arch_node(node):
+    keys = [k for k, _ in data_items(node)]
+    if 'dNote' in keys:
+        return Comment(kind=data_value(node, 'dNote'),
+                       body=data_value(node, 'dData'),
+                       markup=data_value(node, 'dMarkup'),
+                       **_node_common(node))
+    if 'dVertex' in keys:
+        kind = data_value(node, 'dVertex')
+        cls = {PORT: Port, JUNCTION: Junction}.get((kind or '').strip(),
+                                                   Vertex)
+        return cls(kind=kind, **_node_common(node))
+    text = data_value(node, 'dData')
+    records, errors = meta.parse(text)
+    graphs = [g for g in node if g.tag == 'graph']
+    common = dict(data=text, records=records, record_errors=errors,
+                  graphs=graphs, **_node_common(node))
+    nested = [_build_arch_node(n) for g in graphs for n in g
+              if n.tag == 'node']
+    if records and records[0].name == LEVEL_RECORD:
+        return Level(children=nested, **common)
+    return Element(ports=nested, **common)
+
+
+def _build_arch_edge(edge):
+    built = _build_edge(edge)
+    if isinstance(built, CommentLink):
+        return built
+    records, errors = meta.parse(built.data)
+    common = {f.name: getattr(built, f.name) for f in fields(Transition)}
+    common['blocks'], common['block_errors'] = [], []
+    return Connection(records=records, record_errors=errors, **common)
+
+
+def _build_architecture(graph):
+    arch = Architecture(graph.get('id'), graph,
+                        name=data_value(graph, 'dName'),
+                        geometry=_geometry(graph))
+    for child in graph:
+        if child.tag == 'node':
+            arch.children.append(_build_arch_node(child))
+        elif child.tag == 'edge':
+            built = _build_arch_edge(child)
+            if isinstance(built, CommentLink):
+                arch.links.append(built)
+            else:
+                arch.connections.append(built)
+    return arch
+
+
 def _build_machine(graph):
     machine = StateMachine(graph.get('id'), graph,
                            name=data_value(graph, 'dName'),
@@ -438,10 +580,10 @@ def _build_machine(graph):
 
 
 def _find_meta(document):
-    if not document.machines:
+    owners = document.architectures or document.machines
+    if not owners:
         return
-    first = document.machines[0]
-    for child in first.children:
+    for child in owners[0].children:
         if isinstance(child, Comment) and child.kind == 'formal' \
                 and child.name == META_NAME:
             document.meta_comment = child
@@ -464,9 +606,14 @@ def build(parsed):
                                          child.get('attr.name'),
                                          child.get('attr.type'), child))
         elif child.tag == 'graph':
-            document.machines.append(_build_machine(child))
+            if (document.format or '').strip() == ARCH_FORMAT:
+                document.architectures.append(_build_architecture(child))
+            else:
+                document.machines.append(_build_machine(child))
+    document.is_architecture = (document.format or '').strip() == ARCH_FORMAT
     _find_meta(document)
     mode = document.param('geometry')
     document.geometry_mode = mode if mode in GEOMETRY_MODES else 'none'
-    document.is_fa = (document.param('type') or '').strip() == FA_TYPE
+    document.is_fa = not document.is_architecture and \
+        (document.param('type') or '').strip() == FA_TYPE
     return document

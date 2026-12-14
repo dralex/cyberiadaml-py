@@ -1,5 +1,14 @@
 # cyberiadaml-py project changelog
 
+## Version 1.8.1 (unreleased)
+
+Added:
+- the architecture documents in the core (`Cyberiada-GraphML-Architecture-1.0`,
+  EXT-ARCH): `read(..., architecture=True)` (without it an architecture is refused,
+  `CGML-ARCH-3.1-2`), the model (`Architecture`, `Element`, `Level`, `Port`, `Junction`,
+  `Connection`, the records), the EXT-ARCH rules (`checks_arch.py`), the dump and the
+  writer of the dialect; `FORMAT_ARCHITECTURE`.
+
 ## Version 1.8.0
 
 Added:

@@ -25,8 +25,8 @@ other checkouts: their documents are kept as snapshots with the revision they we
 
 | directory | what | how |
 |---|---|---|
-| `tests/unit/` | behaviour grammar (§6.8), metadata (§6.9), escaping (§5.2), ids, writer order, findings | small inline documents |
-| `tests/conformance/` | the standard examples | positive: strict read, dump equals `.expected.txt`; write, strict re-read, same dump. Negative: strict read raises `CGMLError` with the requirement id of the example; permissive read reports it |
+| `tests/unit/` | behaviour grammar (§6.8), metadata (§6.9), escaping (§5.2), ids, writer order, findings, the architecture option, model and writer | small inline documents |
+| `tests/conformance/` | the standard examples, the architectures (`EXT-ARCH`) read with the architecture option | positive: strict read, dump equals `.expected.txt`; write, strict re-read, same dump. Negative: strict read raises `CGMLError` with the requirement id of the example; permissive read reports it. An architecture without the option raises `CGML-ARCH-3.1-2` |
 | `tests/dialect/` | the Lapki corpus | permissive read: dump equals `.expected.txt`, repair findings equal `.repairs.txt`; strict read raises; the written document reads in strict mode |
 | `tests/contract/` | documents written by cyberiadaml-js (`exportGraphml`) from the same examples | strict read, the dump equals the one cyberiadaml-js recorded for the written document; the 1.x parser reads it |
 | `tests/legacy/` | the 1.x interface | the 1.4 tests; `lapki-compiler-view.json` — the fields lapki-compiler reads (`platform`, `meta.values`, states with `parent` and `actions`, transitions, vertices, components) for the 40 corpus documents, compared with cyberiadaml-py 1.4.1 when recorded (`python3 -m tests.legacy.test_contract`); the builder: standard output and the 1.x round trip; the 1.6 fields: every positive example and valid Lapki document through the parser and the builder gives the same dump (1.x-trimmed texts and component bodies normalised) |

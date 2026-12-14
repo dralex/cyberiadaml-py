@@ -22,6 +22,7 @@
 """The L2 layer: the admissible tag tree of the testing specification 2.8.1."""
 from .findings import ERROR, INFO, WARNING
 from .keys import STANDARD_KEY_IDS
+from .model import ARCH_FORMAT
 from .rules import declare
 
 GRAPHML_NS = 'http://graphml.graphdrawing.org/xmlns'
@@ -76,6 +77,10 @@ declare('tag-tree', 'CGML-appendix-A-1', 2, ERROR,
 declare('key-usage', 'CGML-appendix-A-1', 2, ERROR,
         'data keys appear on their admissible element kinds',
         also=('CGML-9.2-4',))
+declare('arch-keys', 'CGML-ARCH-3.1-3', 2, ERROR,
+        'an architecture uses no state machine keys')
+declare('arch-edge-placement', 'CGML-ARCH-3.2-2', 2, ERROR,
+        'the edges of an architecture are children of the root')
 
 GRAPH_KEYS = ('dStateMachine', 'dName', 'dGeometry', 'dFormalName')
 REGION_KEYS = ('dRegion', 'dName', 'dGeometry', 'dFormalName')
@@ -93,6 +98,14 @@ GEOMETRY_CONTENT = {
     ('edge', 'dSourcePoint'): (('point',), 1, 1),
     ('edge', 'dTargetPoint'): (('point',), 1, 1),
 }
+
+# the graph kinds of an architecture (VALIDATOR-SPEC 9): the root, and the
+# nested graph of an element (its ports) or of a level (its elements)
+ARCH_ROOT = 'arch'
+ARCH_NESTED = 'arch-nested'
+ARCH_FORBIDDEN_KEYS = ('dStateMachine', 'dRegion', 'dSubmachineState',
+                       'dCollapsed', 'dFormalName')
+ARCH_GRAPH_KEYS = {ARCH_ROOT: ('dName', 'dGeometry'), ARCH_NESTED: ()}
 
 MARKER_KEYS = ('dNote', 'dVertex', 'dSubmachineState')
 ENTRY_EXIT = ('entryPoint', 'exitPoint')
@@ -159,13 +172,24 @@ def _first_key_check(ctx, rule_name, marker, datas):
                  (marker, keys[0]), elem=datas[0])
 
 
-def _check_edge(ctx, edge):
+def _arch_key(ctx, arch, child):
+    """Report a state machine key of an architecture; True when reported."""
+    if arch and child.get('key') in ARCH_FORBIDDEN_KEYS:
+        ctx.emit('arch-keys', 'data key %s is not used in an architecture' %
+                 child.get('key'), elem=child)
+        return True
+    return False
+
+
+def _check_edge(ctx, edge, arch=False):
     datas = []
     for child in edge:
         if child.tag == 'data':
             datas.append(child)
             key = child.get('key')
-            if key in STANDARD_KEY_IDS and key not in EDGE_KEYS:
+            if _arch_key(ctx, arch, child):
+                pass
+            elif key in STANDARD_KEY_IDS and key not in EDGE_KEYS:
                 ctx.emit('key-usage',
                          'data key %s is not admissible on an edge' % key,
                          elem=child)
@@ -195,7 +219,7 @@ def _check_submachine_subgraph(ctx, graph):
                          'entry or exit point' % child.get('id'), elem=child)
 
 
-def _check_node(ctx, node):
+def _check_node(ctx, node, arch=False):
     datas = []
     graphs = []
     seen_graph = False
@@ -207,7 +231,9 @@ def _check_node(ctx, node):
                          elem=child)
             datas.append(child)
             key = child.get('key')
-            if key in STANDARD_KEY_IDS and key not in NODE_KEYS:
+            if _arch_key(ctx, arch, child):
+                pass
+            elif key in STANDARD_KEY_IDS and key not in NODE_KEYS:
                 ctx.emit('key-usage',
                          'data key %s is not admissible on a node' % key,
                          elem=child)
@@ -215,7 +241,7 @@ def _check_node(ctx, node):
         elif child.tag == 'graph':
             seen_graph = True
             graphs.append(child)
-            _check_graph(ctx, child, 'region')
+            _check_graph(ctx, child, ARCH_NESTED if arch else 'region')
         elif child.tag == 'node':
             ctx.emit('composite-children',
                      'node nested directly inside a node; children live in '
@@ -235,7 +261,12 @@ def _check_node(ctx, node):
         _first_key_check(ctx, 'note-first-key', 'dNote', datas)
         _first_key_check(ctx, 'submachine-first-key', 'dSubmachineState',
                          datas)
-    if 'dSubmachineState' in keys:
+    if arch:
+        for graph in graphs[1:]:
+            ctx.emit('tag-tree',
+                     'a node of an architecture holds one nested graph',
+                     elem=graph)
+    elif 'dSubmachineState' in keys:
         if 'dData' in keys:
             ctx.emit('submachine-no-data',
                      'submachine state carries a dData key',
@@ -258,8 +289,14 @@ def _check_node(ctx, node):
 
 
 def _check_graph(ctx, graph, kind):
-    """Walk one graph: kind is 'sm' (top level) or 'region' (inside a node)."""
-    allowed = GRAPH_KEYS if kind == 'sm' else REGION_KEYS
+    """Walk one graph of a kind.
+
+    The kind is 'sm' (top level) or 'region' (inside a node), or for an
+    architecture ARCH_ROOT or ARCH_NESTED.
+    """
+    arch = kind in ARCH_GRAPH_KEYS
+    allowed = ARCH_GRAPH_KEYS[kind] if arch else \
+        GRAPH_KEYS if kind == 'sm' else REGION_KEYS
     order_rule = 'sm-child-order' if kind == 'sm' else 'graph-child-order'
     datas = []
     phase = 'data'
@@ -272,10 +309,14 @@ def _check_graph(ctx, graph, kind):
             else:
                 datas.append(child)
             key = child.get('key')
-            if key in STANDARD_KEY_IDS and key not in allowed:
+            if _arch_key(ctx, arch, child):
+                pass
+            elif key in STANDARD_KEY_IDS and key not in allowed:
                 ctx.emit('key-usage',
                          'data key %s is not admissible on a %s graph' %
-                         (key, 'state machine' if kind == 'sm' else 'region'),
+                         (key, {'sm': 'state machine', 'region': 'region',
+                                ARCH_ROOT: 'root',
+                                ARCH_NESTED: 'nested'}[kind]),
                          elem=child)
             _check_data_content(ctx, 'graph', child)
         elif child.tag == 'node':
@@ -284,13 +325,17 @@ def _check_graph(ctx, graph, kind):
                          'node after an edge; edges must form a single '
                          'trailing block', elem=child)
             phase = 'node' if phase == 'data' else phase
-            _check_node(ctx, child)
+            _check_node(ctx, child, arch)
         elif child.tag == 'edge':
             if kind == 'region':
                 ctx.emit('region-no-edges',
                          'edge inside a region subgraph', elem=child)
+            elif kind == ARCH_NESTED:
+                ctx.emit('arch-edge-placement',
+                         'edge inside the nested graph %r' % graph.get('id'),
+                         elem=child)
             phase = 'edge'
-            _check_edge(ctx, child)
+            _check_edge(ctx, child, arch)
         elif child.tag == 'graph':
             ctx.emit('graph-in-graph',
                      'subgraph directly inside a graph; subgraphs nest only '
@@ -336,6 +381,9 @@ def check(ctx):
     if not _check_root(ctx, root):
         return
     # graphml children: data<gFormat>, key*, graph*
+    formats = [(c.text or '').strip() for c in root
+               if c.tag == 'data' and c.get('key') == 'gFormat']
+    top = ARCH_ROOT if formats[:1] == [ARCH_FORMAT] else 'sm'
     phase = 'gformat'
     saw_gformat = False
     for index, child in enumerate(root):
@@ -362,7 +410,7 @@ def check(ctx):
                 phase = 'keys'
         elif child.tag == 'graph':
             phase = 'graphs'
-            _check_graph(ctx, child, 'sm')
+            _check_graph(ctx, child, top)
         elif child.tag == 'node':
             ctx.emit('node-placement',
                      'node directly inside graphml; nodes appear only '

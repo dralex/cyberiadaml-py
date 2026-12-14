@@ -102,7 +102,8 @@ def _gformat_value(ctx):
     doc = ctx.model
     if doc.format_elem is None:
         return
-    if (doc.format or '').strip() != FORMAT_VALUE:
+    if (doc.format or '').strip() not in (FORMAT_VALUE,
+                                          model_mod.ARCH_FORMAT):
         ctx.emit('gformat-value',
                  'the gFormat value is %r, expected "%s"' %
                  (doc.format, FORMAT_VALUE), elem=doc.format_elem)
@@ -204,7 +205,7 @@ def _id_length(ctx):
 @rule('edgedefault', 'CGML-5.6-1', 3, WARNING,
       'graphs carry edgedefault="directed"')
 def _edgedefault(ctx):
-    for machine in ctx.model.machines:
+    for machine in list(ctx.model.machines) + ctx.model.architectures:
         value = machine.elem.get('edgedefault')
         if value != 'directed':
             ctx.emit('edgedefault',
@@ -235,6 +236,8 @@ def _edge_endpoints(ctx):
 @rule('edge-id-template', 'CGML-5.8-2', 3, INFO,
       'edge ids follow the source-target or source-target#N template')
 def _edge_id_template(ctx):
+    if ctx.model.is_architecture:
+        return              # the connections of an architecture are w1, d1...
     for kind, elem in _elements(ctx.model.root):
         if kind != 'edge':
             continue
@@ -291,7 +294,7 @@ declare('vertex-reserved', 'CGML-6.4-2', 3, WARNING,
 @rule('note-value', 'CGML-6.6-1', 3, ERROR,
       'dNote values are informal or formal')
 def _note_value(ctx):
-    for node in model_mod.iter_nodes(ctx.model):
+    for node in model_mod.iter_any_nodes(ctx.model):
         if isinstance(node, model_mod.Comment) \
                 and (node.kind or '').strip() not in NOTE_KINDS:
             ctx.emit('note-value',
@@ -324,7 +327,7 @@ def _color_value(ctx):
       'dMarkup appears on comments only, with a non-empty value',
       also=('CGML-9.3-1',))
 def _markup_usage(ctx):
-    for node in model_mod.iter_nodes(ctx.model):
+    for node in model_mod.iter_any_nodes(ctx.model):
         markup = model_mod.data_value(node.elem, 'dMarkup')
         if markup is None:
             continue
@@ -352,7 +355,7 @@ def _formal_name_syntax(ctx):
 @rule('pivot-value', 'CGML-6.7-1', 3, ERROR,
       'dPivot names dName, dData or is empty')
 def _pivot_value(ctx):
-    for machine in ctx.model.machines:
+    for machine in model_mod.iter_link_owners(ctx.model):
         for link in machine.links:
             if (link.pivot or '').strip() not in PIVOT_VALUES:
                 ctx.emit('pivot-value',
@@ -363,7 +366,7 @@ def _pivot_value(ctx):
 @rule('chunk-required', 'CGML-6.7-3', 3, ERROR,
       'a dName or dData link carries a non-empty dChunk')
 def _chunk_required(ctx):
-    for machine in ctx.model.machines:
+    for machine in model_mod.iter_link_owners(ctx.model):
         for link in machine.links:
             if (link.pivot or '').strip() in ('dName', 'dData') \
                     and not (link.chunk or '').strip():
@@ -375,7 +378,7 @@ def _chunk_required(ctx):
 @rule('chunk-no-target-point', 'CGML-9.1-1-3-4', 3, ERROR,
       'a link to a subject aspect carries no dTargetPoint')
 def _chunk_no_target_point(ctx):
-    for machine in ctx.model.machines:
+    for machine in model_mod.iter_link_owners(ctx.model):
         for link in machine.links:
             target_point = model_mod.data_value(link.elem, 'dTargetPoint')
             if link.chunk is not None and target_point is not None:
@@ -474,8 +477,8 @@ def _meta_params(ctx):
       'the standardVersion metadata parameter is "1.0"')
 def _standard_version(ctx):
     doc = ctx.model
-    if doc.meta_comment is None:
-        return
+    if doc.meta_comment is None or doc.is_architecture:
+        return              # an architecture has no standardVersion/
     value = doc.param('standardVersion')
     if value is None:
         ctx.emit('standard-version',

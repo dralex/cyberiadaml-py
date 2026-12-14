@@ -64,7 +64,7 @@ The ids the dialect pass gives (D-7f, D-7a) map back to the ids as written in
 The document format label is `Cyberiada-GraphML-1.0`, or `Cyberiada-GraphML-Lapki` when a dialect
 repair fired or the metadata has `lapkiVisual`.
 
-An architecture (`Cyberiada-GraphML-Architecture-1.0`, specified, the validator specification §9)
+An architecture (`Cyberiada-GraphML-Architecture-1.0`, the validator specification §9)
 is read only with `read(..., architecture=True)`; without it the format is a fatal finding
 naming the architecture. It takes the same layers: the tag tree of the dialect at L2, the
 architecture model, the L3/L4 rules of `checks_arch.py` instead of those of the state machines;
@@ -98,7 +98,7 @@ the dialect pass never runs on it.
   writer;
 - geometry is `Point` or `Rect` of floats, exactly as read; nothing is invented.
 
-An architecture (specified) replaces the machines:
+An architecture replaces the machines:
 
 ```
  Document --- format, is_architecture, meta_params[], findings[]
@@ -136,7 +136,7 @@ the development plan concern the writer paths, the 1.x facade and the claimed pr
 - region graph ids from the model; a region without one gets `<state id>::region`;
 - geometry and text as in the model; text escaping by the XML serializer (§5.2).
 
-An architecture is written in its dialect (specified): `gFormat`
+An architecture is written in its dialect: `gFormat`
 `Cyberiada-GraphML-Architecture-1.0`, the keys in use, one root graph with the metadata node
 first, the elements, levels, junctions and comments in their order, the ports in the nested
 graph `<element id>:`, the records as `name/ value` chunks, the connections and the links as one

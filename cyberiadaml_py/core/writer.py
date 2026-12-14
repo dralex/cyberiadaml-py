@@ -26,14 +26,16 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from .dialect import FORMAT_VALUE
 from .keys import STANDARD_BINDINGS, UNTYPED_KEYS
-from .model import (META_NAME, Comment, CommentLink, Document, Point, Rect,
-                    State, SubmachineState, Transition, Vertex)
+from .model import (ARCH_FORMAT, META_NAME, Comment, CommentLink, Connection,
+                    Document, Element, Level, Point, Rect, State,
+                    SubmachineState, Transition, Vertex)
 from .tagtree import GRAPHML_NS
 
 DECLARATION = '<?xml version="1.0" encoding="utf-8"?>\n'
 INDENT = '  '
 META_ID = 'nMeta'
 REGION_SUFFIX = '::region'
+NESTED_SUFFIX = ':'                  # the nested graph of an architecture node
 
 
 def _number(value: float) -> str:
@@ -181,8 +183,11 @@ class _Writer:
             if edge.chunk is not None:
                 self.data(elem, 'edge', 'dChunk', edge.chunk)
         elif isinstance(edge, Transition):
-            if edge.data is not None:
-                self.data(elem, 'edge', 'dData', edge.data)
+            text = edge.data
+            if text is None and isinstance(edge, Connection) and edge.records:
+                text = _parameters(edge.records)
+            if text is not None:
+                self.data(elem, 'edge', 'dData', text)
             self.geometry(elem, 'edge', 'dLabelGeometry', edge.label_geometry)
         if edge.polyline:
             self.geometry(elem, 'edge', 'dGeometry', list(edge.polyline))
@@ -215,8 +220,53 @@ class _Writer:
         for edge in list(machine.transitions) + list(machine.links):
             self.edge(graph, edge)
 
+    def arch_node(self, parent: ET.Element, node) -> None:
+        if not isinstance(node, Element):
+            self.node(parent, node)
+            return
+        elem = ET.SubElement(parent, 'node', {'id': node.id or ''})
+        if node.name is not None:
+            self.data(elem, 'node', 'dName', node.name)
+        text = node.data
+        if text is None and node.records:
+            text = _parameters(node.records)
+        if text is not None:
+            self.data(elem, 'node', 'dData', text)
+        self.geometry(elem, 'node', 'dGeometry', node.geometry)
+        if node.color is not None:
+            self.data(elem, 'node', 'dColor', node.color)
+        self.extensions(elem, 'node', node)
+        nested = node.children if isinstance(node, Level) else node.ports
+        if nested or node.graphs:
+            graph = ET.SubElement(elem, 'graph', {
+                'id': node.graphs[0].get('id') if node.graphs
+                else (node.id or '') + NESTED_SUFFIX})
+            for child in nested:
+                self.arch_node(graph, child)
+
+    def architecture(self, root: ET.Element, arch) -> None:
+        # the metadata node first, the connections and the links last
+        graph = ET.SubElement(root, 'graph', {'id': arch.id or '',
+                                              'edgedefault': 'directed'})
+        if arch.name is not None:
+            self.data(graph, 'graph', 'dName', arch.name)
+        self.geometry(graph, 'graph', 'dGeometry', arch.geometry)
+        self.extensions(graph, 'graph', arch)
+        meta = self.document.meta_comment
+        children = list(arch.children)
+        if meta is not None and meta in children:
+            children.remove(meta)
+            children.insert(0, meta)
+        elif meta is None and self.document.meta_params:
+            children.insert(0, self.meta_node())
+        for child in children:
+            self.arch_node(graph, child)
+        for edge in list(arch.connections) + list(arch.links):
+            self.edge(graph, edge)
+
     def meta_node(self) -> Comment:
-        taken = {n.id for m in self.document.machines for n in m.children}
+        owners = self.document.architectures or self.document.machines
+        taken = {n.id for m in owners for n in m.children}
         return Comment(_free(META_ID, taken), None, name=META_NAME,
                        kind='formal',
                        body=_parameters(self.document.meta_params))
@@ -224,9 +274,12 @@ class _Writer:
     def write(self) -> str:
         root = ET.Element('graphml', {'xmlns': GRAPHML_NS})
         gformat = ET.SubElement(root, 'data', {'key': 'gFormat'})
-        gformat.text = FORMAT_VALUE
+        gformat.text = ARCH_FORMAT if self.document.is_architecture \
+            else FORMAT_VALUE
         self.used.append(('gFormat', 'graphml'))
         graphs = ET.Element('graphs')
+        for arch in self.document.architectures:
+            self.architecture(graphs, arch)
         for index, machine in enumerate(self.document.machines):
             self.machine(graphs, machine, index == 0)
         self.keys(root)
@@ -274,8 +327,11 @@ def render(document: Document) -> str:
 
 
 def write(document: Document) -> str:
-    """Write a standard document; raise CGMLError on a MUST violation."""
+    """Write a standard document or an architecture in its dialect.
+
+    Raise CGMLError on a MUST violation.
+    """
     from .reader import read
     text = render(document)
-    read(text, strict=True)
+    read(text, strict=True, architecture=document.is_architecture)
     return text
