@@ -7,7 +7,8 @@ Added:
   EXT-ARCH): `read(..., architecture=True)` (without it an architecture is refused,
   `CGML-ARCH-3.1-2`), the model (`Architecture`, `Element`, `Level`, `Port`, `Junction`,
   `Connection`, the records), the EXT-ARCH rules (`checks_arch.py`), the dump and the
-  writer of the dialect; `FORMAT_ARCHITECTURE`.
+  writer of the dialect; `FORMAT_ARCHITECTURE`. The rules are those of ARCH-extension 0.2:
+  a platform only beside a `run/`, the level of a whole diagram, a non-empty `architecture/`.
 
 ## Version 1.8.0
 
